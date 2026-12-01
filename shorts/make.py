@@ -8,7 +8,10 @@ script.json:
     {"title": "상단 고정 제목\\n*강조*는 노란색",
      "style": "optional "story": 이슈 썰 layout - black screen, Pixabay clips or {"img": url} stills in a middle band, narration captions;
                "pick": 하루한픽 layout - white header/footer, no TTS, original-audio scenes only,
-               with "comment" (one reaction line under the video) and "credit" (출처 line)",
+               with "comment" (one reaction line under the video) and "credit" (출처 line);
+               "rank": TOP N 랭킹 layout - black screen, yellow/white title with *red* highlight, numbered list
+               on the left that fills in as each orig scene plays (scenes carry "rank": 5, "name": "도겸",
+               "comment": "한줄평 바 문구"), white-box dialogue captions from "lines", no TTS",
      "voice": "optional Google TTS voice name (default VOICE)",
      "shop": true for product Shorts only - shows the "추천템은 프로필 링크에서!" end note,
      "source": "optional local long-form video; then scenes use "src": [start seconds, ...] instead of query,
@@ -37,6 +40,12 @@ FIT_PICK = (f"[0:v]scale=1080:810:force_original_aspect_ratio=increase,crop=1080
             f"pad=1080:1920:0:{PICK_TOP}:white,fps=30")
 # vertical (phone-shot) source: full-screen picture, white title band over the top
 FIT_PICK_V = f"[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1,drawbox=0:0:1080:{PICK_TOP - 20}:white:t=fill,fps=30"
+# "rank" style (TOP N): black screen, title band on top, picture 1080x1020, comment bar under it
+RANK_TOP = 420
+FIT_RANK = (f"[0:v]scale=1080:1020:force_original_aspect_ratio=increase,crop=1080:1020,setsar=1,"
+            f"pad=1080:1920:0:{RANK_TOP}:black,fps=30")
+RANK_COLORS = ["&H3C3CFF&", "&H32C8FF&", "&H5AD25A&", "&H3C96FF&"]  # 1 red, 2 gold, 3 green, 4 orange, rest white
+RED = r"{\c&H2A2AE8&}"
 # "story" style (이슈 썰): black screen, title on top, picture band in the middle, narration captions under it
 STORY_TOP = 500
 FIT_STORY = (f"scale=1080:810:force_original_aspect_ratio=increase,crop=1080:810,setsar=1,"
@@ -213,6 +222,50 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 def ts(t):
     return f"{int(t // 3600)}:{int(t % 3600 // 60):02d}:{t % 60:05.2f}"
 
+RANK_HEAD = """[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: RTitle,Pretendard ExtraBold,96,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,4,0,8,40,40,150,1
+Style: RList,Pretendard ExtraBold,56,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,5,0,7,0,0,0,1
+Style: RCap,Pretendard ExtraBold,62,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,3,12,0,2,60,60,0,1
+Style: RBar,Pretendard ExtraBold,1,&H00FFFFFF,&H00FFFFFF,&H00FFFFFF,&H00000000,0,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1
+Style: RNote,Pretendard ExtraBold,46,&H00202020,&H00202020,&H00FFFFFF,&H00000000,0,0,0,0,100,100,0,0,1,0,0,4,0,40,0,1
+Style: RName,Pretendard ExtraBold,32,&H00999999,&H00999999,&H00FFFFFF,&H00000000,0,0,0,0,100,100,0,0,1,0,0,4,0,0,0,1
+Style: RCredit,Pretendard ExtraBold,36,&H00888888,&H00888888,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,2,60,60,110,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+"""
+
+def rank_ass(title, timeline, entries, credit, end):
+    """TOP N layout. entries: [(start, end, rank, name, comment)] in play order (usually N..1)."""
+    first, _, rest = title.replace("\\n", "\n").partition("\n")
+    t = YELLOW + first + r"{\c&HFFFFFF&}" + (r"\N" + rest if rest else "")
+    while "*" in t:
+        t = t.replace("*", RED, 1).replace("*", r"{\c&HFFFFFF&}", 1)
+    n = max((e[2] for e in entries), default=0)
+    bar_y = RANK_TOP + 1020
+    lines = [f"Dialogue: 1,{ts(0)},{ts(end)},RTitle,,0,0,0,,{t}",
+             f"Dialogue: 0,{ts(0)},{ts(end)},RBar,,0,0,0,,{{\\pos(0,{bar_y})\\p1}}m 0 0 l 1080 0 1080 170 0 170{{\\p0}}",
+             f"Dialogue: 1,{ts(0)},{ts(end)},RBar,,0,0,0,,{{\\pos(50,{bar_y + 45})\\c&HB46EFF&\\p1}}"
+             "m 40 0 b 62 0 80 18 80 40 b 80 62 62 80 40 80 b 18 80 0 62 0 40 b 0 18 18 0 40 0{\\p0}",
+             f"Dialogue: 1,{ts(0)},{ts(end)},RName,,0,0,0,,{{\\pos(160,{bar_y + 52})}}{BRAND}",
+             f"Dialogue: 1,{ts(0)},{ts(end)},RCredit,,0,0,0,,{credit}"]
+    for k in range(1, n + 1):
+        y, c = RANK_TOP + 30 + (k - 1) * 72, RANK_COLORS[k - 1] if k <= len(RANK_COLORS) else "&HFFFFFF&"
+        lines.append(f"Dialogue: 2,{ts(0)},{ts(end)},RList,,0,0,0,,{{\\pos(50,{y})\\c{c}}}{k}.")
+        for a, b, r, name, _ in entries:
+            if r == k:  # the name stays once its moment has played
+                lines.append(f"Dialogue: 2,{ts(a)},{ts(end)},RList,,0,0,0,,{{\\pos(118,{y})\\c{c}\\fscx70\\fscy70"
+                             f"\\t(0,150,\\fscx110\\fscy110)\\t(150,250,\\fscx100\\fscy100)}}{name}")
+    lines += [f"Dialogue: 2,{ts(a)},{ts(b)},RNote,,0,0,0,,{{\\pos(160,{bar_y + 105})\\fad(150,0)}}{c}" for a, b, _, _, c in entries if c]
+    lines += [f"Dialogue: 3,{ts(a)},{ts(b)},RCap,,0,0,0,,{{\\pos(540,{bar_y - 60})}}{text}" for a, b, text in timeline]
+    return RANK_HEAD + "\n".join(lines) + "\n"
+
 def ass(title, timeline, cap_y=1180, pick=None, labels=(), captions=CAPTIONS, shop=False, total=0, doc=False, cards=()):
     head = DOC_HEAD if doc else """[Script Info]
 ScriptType: v4.00+
@@ -275,8 +328,9 @@ def make(script, out):
             pick = {**pick, "vertical": int(h) > int(w)}
         story = script.get("style") == "story"
         doc = script.get("style") == "doc"
+        rank = script.get("style") == "rank"
         reset = "{\\c%s}" % GREEN if pick else "{\\c&HFFFFFF&}"
-        vparts, aparts, timeline, labels, cards = [], [], [], [], []
+        vparts, aparts, timeline, labels, cards, entries = [], [], [], [], [], []
         tr = os.path.join(os.path.dirname(script.get("source", "")), "transcript.txt")
         starts = sorted(float(l.split()[0]) for l in open(tr) if l.strip()) if script.get("source") and os.path.exists(tr) else []
         for i, s in enumerate(script["scenes"]):
@@ -297,7 +351,7 @@ def make(script, out):
                     d = b - a
                     for k, (lt, who, text) in enumerate(s["lines"]):
                         end = s["lines"][k + 1][0] if k + 1 < len(s["lines"]) else b
-                        name = f"{{\\c&H7E2EFF&}}{who}{reset} " if who else ""
+                        name = f"{{\\c&H7E2EFF&}}{who}{reset} " if who and not rank else ""
                         timeline.append((t + max(lt - a, 0), t + min(end, b) - a, name + text))
                     s = {**s, "say": "", "src": [a]}
                 else:
@@ -305,6 +359,8 @@ def make(script, out):
             else:
                 tts(s["say"], wav, script.get("voice", VOICE))
             d = duration(wav)
+            if rank:
+                entries.append((t, t + d, s["rank"], s["name"], s.get("comment", "")))
             if s.get("label"):
                 labels.append((t, t + d, s["label"]))
             aparts.append(wav)
@@ -314,11 +370,11 @@ def make(script, out):
                 timeline.append((c, c + d * n / total, text)); c += d * n / total
             if s.get("src"):
                 # review mode: cuts of the source video at the given start times, fitted over a blurred copy
-                starts = s["src"]
-                for j, st in enumerate(starts):
+                cuts = s["src"]  # not `starts`: that name holds the transcript line starts used by snap()
+                for j, st in enumerate(cuts):
                     seg = os.path.join(tmp, f"{i}_{j}.mp4")
-                    ff("-ss", f"{st:.2f}", "-i", source, "-t", f"{d / len(starts):.3f}", "-an",
-                       "-filter_complex", "[0:v]" + FIT_DOC if doc else (FIT_PICK_V if pick["vertical"] else FIT_PICK) if pick else FIT, "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", seg)
+                    ff("-ss", f"{st:.2f}", "-i", source, "-t", f"{d / len(cuts):.3f}", "-an",
+                       "-filter_complex", "[0:v]" + FIT_DOC if doc else FIT_RANK if rank else (FIT_PICK_V if pick["vertical"] else FIT_PICK) if pick else FIT, "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", seg)
                     vparts.append(seg)
                 t += d
                 continue
@@ -367,7 +423,8 @@ def make(script, out):
         cap_y = (1480 if pick["vertical"] else PICK_TOP + 700) if pick else STORY_TOP + 930 if story else 1440 if script.get("source") else 1180
         # a card-first doc opens on its own headline card, so skip the separate title card
         shown_title = "" if doc and script["scenes"][0].get("card") else script.get("title", "")
-        open(sub, "w").write(ass(shown_title, timeline, cap_y, pick, labels, CAPTIONS or story, script.get("shop", False), t, doc, cards))
+        open(sub, "w").write(rank_ass(script["title"], timeline, entries, script.get("credit", ""), t) if rank else
+                             ass(shown_title, timeline, cap_y, pick, labels, CAPTIONS or story, script.get("shop", False), t, doc, cards))
         # background music only for story style (others keep the original voices clean)
         bgm = drive_bgm(tmp) if story or doc else None
         mus = ["-i", bgm_bed(bgm, t, tmp)] if bgm else []
@@ -385,7 +442,9 @@ if __name__ == "__main__":
     a = p.parse_args()
     script = json.load(open(a.script))
     says = [i for i, s in enumerate(script["scenes"]) if s.get("say")]
-    if script.get("style") == "pick" and says: sys.exit("pick style has no narration: use orig scenes only")
+    if script.get("style") in ("pick", "rank") and says: sys.exit(f"{script['style']} style has no narration: use orig scenes only")
+    if script.get("style") == "rank" and any(not (s.get("orig") and s.get("rank") and s.get("name")) for s in script["scenes"]):
+        sys.exit("rank style: every scene needs orig, rank and name")
     # review style: narration only as the opening hook and the closing line; the middle is the people themselves
     if script.get("source") and script.get("style") != "doc" and set(says) - {0, len(script["scenes"]) - 1}:
         sys.exit("narration only in the first and last scene; middle scenes must be orig")
