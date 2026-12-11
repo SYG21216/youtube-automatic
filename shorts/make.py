@@ -41,8 +41,8 @@ FIT_PICK = (f"[0:v]scale=1080:810:force_original_aspect_ratio=increase,crop=1080
 # vertical (phone-shot) source: full-screen picture, white title band over the top
 FIT_PICK_V = f"[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1,drawbox=0:0:1080:{PICK_TOP - 20}:white:t=fill,fps=30"
 # "rank" style (TOP N): black screen, title band on top, picture 1080x1020, comment bar under it
-RANK_TOP = 380
-RANK_H = 780   # picture height; comment bar ends at y≈1310, clear of the Shorts bottom overlay
+RANK_TOP = 360
+RANK_H = 700   # picture height; comment bar ends at y≈1210, well above the Shorts bottom overlay (profile, title, buttons)
 FIT_RANK = (f"[0:v]scale=1080:{RANK_H}:force_original_aspect_ratio=increase,crop=1080:{RANK_H},setsar=1,"
             f"pad=1080:1920:0:{RANK_TOP}:black,fps=30")
 RANK_COLORS = ["&H3C3CFF&", "&H32C8FF&", "&H5AD25A&", "&H3C96FF&"]  # 1 red, 2 gold, 3 green, 4 orange, rest white
@@ -230,7 +230,7 @@ PlayResY: 1920
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: RTitle,Pretendard ExtraBold,92,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,4,0,8,40,40,120,1
+Style: RTitle,Pretendard ExtraBold,88,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,4,0,8,40,40,100,1
 Style: RList,Pretendard ExtraBold,56,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,5,0,7,0,0,0,1
 Style: RCap,Pretendard ExtraBold,62,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,3,12,0,2,60,60,0,1
 Style: RBar,Pretendard ExtraBold,1,&H00FFFFFF,&H00FFFFFF,&H00FFFFFF,&H00000000,0,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1
