@@ -41,8 +41,9 @@ FIT_PICK = (f"[0:v]scale=1080:810:force_original_aspect_ratio=increase,crop=1080
 # vertical (phone-shot) source: full-screen picture, white title band over the top
 FIT_PICK_V = f"[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1,drawbox=0:0:1080:{PICK_TOP - 20}:white:t=fill,fps=30"
 # "rank" style (TOP N): black screen, title band on top, picture 1080x1020, comment bar under it
-RANK_TOP = 420
-FIT_RANK = (f"[0:v]scale=1080:1020:force_original_aspect_ratio=increase,crop=1080:1020,setsar=1,"
+RANK_TOP = 380
+RANK_H = 780   # picture height; comment bar ends at y≈1310, clear of the Shorts bottom overlay
+FIT_RANK = (f"[0:v]scale=1080:{RANK_H}:force_original_aspect_ratio=increase,crop=1080:{RANK_H},setsar=1,"
             f"pad=1080:1920:0:{RANK_TOP}:black,fps=30")
 RANK_COLORS = ["&H3C3CFF&", "&H32C8FF&", "&H5AD25A&", "&H3C96FF&"]  # 1 red, 2 gold, 3 green, 4 orange, rest white
 RED = r"{\c&H2A2AE8&}"
@@ -229,17 +230,35 @@ PlayResY: 1920
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: RTitle,Pretendard ExtraBold,96,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,4,0,8,40,40,150,1
+Style: RTitle,Pretendard ExtraBold,92,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,4,0,8,40,40,120,1
 Style: RList,Pretendard ExtraBold,56,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,5,0,7,0,0,0,1
 Style: RCap,Pretendard ExtraBold,62,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,3,12,0,2,60,60,0,1
 Style: RBar,Pretendard ExtraBold,1,&H00FFFFFF,&H00FFFFFF,&H00FFFFFF,&H00000000,0,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1
-Style: RNote,Pretendard ExtraBold,46,&H00202020,&H00202020,&H00FFFFFF,&H00000000,0,0,0,0,100,100,0,0,1,0,0,4,0,40,0,1
-Style: RName,Pretendard ExtraBold,32,&H00999999,&H00999999,&H00FFFFFF,&H00000000,0,0,0,0,100,100,0,0,1,0,0,4,0,0,0,1
-Style: RCredit,Pretendard ExtraBold,36,&H00888888,&H00888888,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,2,60,60,110,1
+Style: RNote,Pretendard ExtraBold,44,&H00202020,&H00202020,&H00FFFFFF,&H00000000,0,0,0,0,100,100,0,0,1,0,0,4,0,40,0,1
+Style: RCredit,Pretendard ExtraBold,30,&H00888888,&H00888888,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
+
+AVATAR = ["&H5A8CFF&", "&HE0A040&", "&H70C070&", "&HC070D0&", "&H40B0E0&", "&HA0A0A0&", "&H8060E0&", "&H60D0C0&"]
+
+def mosaic(rnd, x, y):
+    """Blurred-looking commenter: 5x5 pixel avatar in a random colour + a row of grey nickname blocks."""
+    base = rnd.choice(AVATAR)
+    bb, gg, rr = (int(base[i:i + 2], 16) for i in (2, 4, 6))
+    out = []
+    for i in range(5):
+        for j in range(5):
+            if (i, j) in ((0, 0), (0, 4), (4, 0), (4, 4)):
+                continue  # cut corners so it reads as a round profile picture
+            k = rnd.uniform(0.7, 1.25)
+            c = "&H%02X%02X%02X&" % tuple(min(255, int(v * k)) for v in (bb, gg, rr))
+            out.append(f"{{\\pos({x + j * 18},{y + i * 18})\\c{c}\\p1}}m 0 0 l 18 0 18 18 0 18{{\\p0}}")
+    for j in range(rnd.randint(5, 9)):
+        g = rnd.randint(0xB0, 0xD8)
+        out.append(f"{{\\pos({150 + j * 16},{y + 6})\\c&H{g:02X}{g:02X}{g:02X}&\\p1}}m 0 0 l 16 0 16 22 0 22{{\\p0}}")
+    return out
 
 def rank_ass(title, timeline, entries, credit, end):
     """TOP N layout. entries: [(start, end, rank, name, comment)] in play order (usually N..1)."""
@@ -248,13 +267,16 @@ def rank_ass(title, timeline, entries, credit, end):
     while "*" in t:
         t = t.replace("*", RED, 1).replace("*", r"{\c&HFFFFFF&}", 1)
     n = max((e[2] for e in entries), default=0)
-    bar_y = RANK_TOP + 1020
+    bar_y = RANK_TOP + RANK_H
+    rnd = random.Random(title)  # same video -> same fake commenters on re-render
     lines = [f"Dialogue: 1,{ts(0)},{ts(end)},RTitle,,0,0,0,,{t}",
-             f"Dialogue: 0,{ts(0)},{ts(end)},RBar,,0,0,0,,{{\\pos(0,{bar_y})\\p1}}m 0 0 l 1080 0 1080 170 0 170{{\\p0}}",
-             f"Dialogue: 1,{ts(0)},{ts(end)},RBar,,0,0,0,,{{\\pos(50,{bar_y + 45})\\c&HB46EFF&\\p1}}"
-             "m 40 0 b 62 0 80 18 80 40 b 80 62 62 80 40 80 b 18 80 0 62 0 40 b 0 18 18 0 40 0{\\p0}",
-             f"Dialogue: 1,{ts(0)},{ts(end)},RName,,0,0,0,,{{\\pos(160,{bar_y + 52})}}{BRAND}",
-             f"Dialogue: 1,{ts(0)},{ts(end)},RCredit,,0,0,0,,{credit}"]
+             f"Dialogue: 0,{ts(0)},{ts(end)},RBar,,0,0,0,,{{\\pos(0,{bar_y})\\p1}}m 0 0 l 1080 0 1080 150 0 150{{\\p0}}",
+             f"Dialogue: 1,{ts(0)},{ts(end)},RCredit,,0,0,0,,{{\\pos(40,{bar_y + 162})}}{credit}"]
+    for a, b, _, _, c in entries:  # each moment gets its own commenter: mosaic avatar + mosaic nickname
+        lines += [f"Dialogue: 1,{ts(a)},{ts(b)},RBar,,0,0,0,,{d}" for d in mosaic(rnd, 40, bar_y + 35)]
+        if c:
+            fs = min(100, 1500 // max(len(c), 1))  # long comments shrink instead of running under the like/share buttons
+            lines.append(f"Dialogue: 2,{ts(a)},{ts(b)},RNote,,0,0,0,,{{\\pos(150,{bar_y + 98})\\fscx{fs}\\fscy{fs}\\fad(150,0)}}{c}")
     for k in range(1, n + 1):
         y, c = RANK_TOP + 30 + (k - 1) * 72, RANK_COLORS[k - 1] if k <= len(RANK_COLORS) else "&HFFFFFF&"
         lines.append(f"Dialogue: 2,{ts(0)},{ts(end)},RList,,0,0,0,,{{\\pos(50,{y})\\c{c}}}{k}.")
@@ -262,7 +284,6 @@ def rank_ass(title, timeline, entries, credit, end):
             if r == k:  # the name stays once its moment has played
                 lines.append(f"Dialogue: 2,{ts(a)},{ts(end)},RList,,0,0,0,,{{\\pos(118,{y})\\c{c}\\fscx70\\fscy70"
                              f"\\t(0,150,\\fscx110\\fscy110)\\t(150,250,\\fscx100\\fscy100)}}{name}")
-    lines += [f"Dialogue: 2,{ts(a)},{ts(b)},RNote,,0,0,0,,{{\\pos(160,{bar_y + 105})\\fad(150,0)}}{c}" for a, b, _, _, c in entries if c]
     lines += [f"Dialogue: 3,{ts(a)},{ts(b)},RCap,,0,0,0,,{{\\pos(540,{bar_y - 60})}}{text}" for a, b, text in timeline]
     return RANK_HEAD + "\n".join(lines) + "\n"
 
